@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Run tests
+        run: uv run pytest -v
+
+      - name: Build Python package
+        run: |
+          uv pip install build
+          python -m build
+
+      - name: Package Claude Code Skill
+        run: |
+          python skills/arduino-skills/../../skill-creator/scripts/package_skill.py skills/arduino-skills/ ./dist/ 2>/dev/null || \
+          (cd skills/arduino-skills && zip -r ../../dist/arduino-skills.zip .)
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Release ${{ github.ref_name }}
+          body_path: CHANGELOG.md
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/*.zip
+          generate_release_notes: true
